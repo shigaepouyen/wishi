@@ -210,13 +210,9 @@ function adminList() {
                 window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Impossible de récupérer les informations du lien.", type: "error" } }));
             }
             this.loading = false;
-            // Description vide : l’IA en propose une, à relire avant d’enregistrer
-            if (this.aiEnabled && this.form.title && !(this.form.description || "").trim()) {
-                this.describe(true);
-            }
         },
 
-        async describe(auto = false) {
+        async describe() {
             if (!this.form.title || this.describing) return;
             this.describing = true;
             try {
@@ -231,19 +227,18 @@ function adminList() {
                         price: this.form.price,
                         currency: this.form.currency,
                         category: this.form.category,
-                        notes: auto ? "" : (this.form.description || ""),
+                        notes: (this.form.description || ""),
                         page_description: this.pageDescription
                     })
                 });
                 const data = await res.json();
                 if (data.success) {
-                    // En automatique, on n’écrase pas ce qui a été tapé entre-temps
-                    if (!auto || !(this.form.description || "").trim()) this.form.description = data.description;
+                    this.form.description = data.description;
                 } else {
-                    window.dispatchEvent(new CustomEvent("notify", { detail: { message: data.error || "L’IA n’a pas pu rédiger la description.", type: auto ? "info" : "error" } }));
+                    window.dispatchEvent(new CustomEvent("notify", { detail: { message: data.error || "L’IA n’a pas pu rédiger la description.", type: "error" } }));
                 }
             } catch (e) {
-                window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Impossible de joindre l’IA.", type: auto ? "info" : "error" } }));
+                window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Impossible de joindre l’IA.", type: "error" } }));
             }
             this.describing = false;
         },
