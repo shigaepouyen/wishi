@@ -59,6 +59,14 @@ if (AiConfig::isEnabled()) {
 }
 $manifest_href = 'manifest.php?profile_id=' . (int)$list['profile_id'];
 
+// Les autres listes du meme univers, destinations possibles pour « Deplacer »
+$otherListsStmt = \App\Utils\Database::getConnection()->prepare(
+    "SELECT id, name, (archived_at IS NOT NULL) AS archived FROM lists WHERE profile_id = ? AND id != ? ORDER BY (archived_at IS NOT NULL) ASC, created_at DESC"
+);
+$otherListsStmt->execute([(int)$list['profile_id'], (int)$list['id']]);
+$otherLists = array_map(fn($row) => ['id' => (int)$row['id'], 'name' => $row['name'], 'archived' => (bool)$row['archived']], $otherListsStmt->fetchAll(PDO::FETCH_ASSOC));
+$isArchived = !empty($list['archived_at']);
+
 $title = "Wishi - " . htmlspecialchars($list['name']) . " (Admin)";
 $body_class = "bg-$color-50/30";
 $body_attrs = 'x-data="adminList()" x-init="init()"';
@@ -88,6 +96,11 @@ function adminList() {
         images: [],
         currentImageIndex: 0,
         itemToDelete: null,
+        moveModalOpen: false,
+        moveItem: { id: null, title: "" },
+        moveTarget: "",
+        moving: false,
+        otherLists: ' . json_encode($otherLists, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) . ',
         rates: {},
         form: {},
         listSettings: ' . json_encode([
@@ -333,6 +346,50 @@ function adminList() {
             const result = await response.json();
             if(result.success) window.location.reload();
             else alert(result.error);
+        },
+
+        openMove(id, title) {
+            this.moveItem = { id: id, title: title };
+            this.moveTarget = this.otherLists.length ? String(this.otherLists[0].id) : "";
+            this.moveModalOpen = true;
+        },
+
+        async executeMove() {
+            if (!this.moveTarget || this.moving) return;
+            this.moving = true;
+            try {
+                const response = await fetch("api/move_item.php", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json", "X-CSRF-Token": window.WISHI_CSRF},
+                    body: JSON.stringify({ id: this.moveItem.id, list_id: parseInt(this.moveTarget, 10) })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    const target = this.otherLists.find(l => String(l.id) === this.moveTarget);
+                    window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Souhait déplacé vers « " + (target ? target.name : "l’autre liste") + " »", type: "success" } }));
+                    setTimeout(() => window.location.reload(), 500);
+                    return;
+                }
+                window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Erreur : " + result.error, type: "error" } }));
+            } catch (e) {
+                window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Impossible de joindre Wishi.", type: "error" } }));
+            }
+            this.moving = false;
+        },
+
+        async setArchived(archived) {
+            const message = archived
+                ? "Clôturer cette liste ?\n\nElle passera en grisé en bas de ton univers et ne sera plus visible ni réservable par la famille. Les cadeaux réservés passeront dans « déjà offerts » chez ceux qui les ont réservés. Rien n’est supprimé : tu pourras la rouvrir."
+                : "Rouvrir cette liste ? Elle redeviendra visible et réservable.";
+            if (!confirm(message)) return;
+            const response = await fetch("api/archive_list.php", {
+                method: "POST",
+                headers: {"Content-Type": "application/json", "X-CSRF-Token": window.WISHI_CSRF},
+                body: JSON.stringify({ id: this.listSettings.id, archived: archived })
+            });
+            const result = await response.json();
+            if (result.success) window.location.reload();
+            else alert(result.error || "Une erreur est survenue");
         },
 
         async resetReservations() {

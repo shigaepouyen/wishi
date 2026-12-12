@@ -42,6 +42,16 @@ l'effet de surprise.
     glisser-déposer grâce à SortableJS.
 -   **Priorités :** marquez les coups de cœur 🔥 pour guider les
     proches.
+-   **Déplacer un souhait :** le bouton « Déplacer » d'une carte l'envoie vers une autre
+    liste du même univers (en tête de liste, réservation conservée ; refusé si le lien y
+    existe déjà).
+-   **Clôturer une liste :** une fois les cadeaux offerts, « 📦 Clôturer la liste » (réglages
+    de la liste) la passe en grisé en bas de l'univers. Elle disparaît du hub public, sa page
+    affiche « liste clôturée » et plus rien n'y est réservable. Rien n'est supprimé : on peut
+    la rouvrir.
+-   **Cadeaux offerts côté donateur :** sur « Mes cadeaux à offrir », « ✓ Offert » (ou
+    « ✓ Tout est offert » pour une personne) range le cadeau dans l'archive repliable
+    « 📦 Déjà offerts », annulable. Les cadeaux d'une liste clôturée y passent d'eux-mêmes.
 
 ### 👨‍👩‍👧‍👦 Partage et réservations
 

@@ -2,7 +2,7 @@
 $color = $profile['color'] ?: 'indigo';
 $hubVisibleCount = 0;
 foreach ($lists as $l) {
-    if (!empty($l['hub_visible'])) $hubVisibleCount++;
+    if (!empty($l['hub_visible']) && empty($l['archived_at'])) $hubVisibleCount++;
 }
 ?>
 <div class="max-w-4xl mx-auto" x-data="{
@@ -71,8 +71,11 @@ foreach ($lists as $l) {
                 <p class="text-slate-400 font-bold uppercase text-[10px] tracking-widest">Aucune liste pour le moment</p>
             </div>
         <?php else: ?>
-            <?php foreach($lists as $l): ?>
-            <a href="list.php?id=<?= (int)$l['id'] ?>" class="group bg-white p-6 rounded-2xl flex justify-between items-center shadow-sm border border-slate-100 hover:border-<?= $color ?>-200 hover:shadow-md transition-all">
+            <?php $archivedHeaderShown = false; foreach($lists as $l): $isArchived = !empty($l['archived_at']); ?>
+            <?php if ($isArchived && !$archivedHeaderShown): $archivedHeaderShown = true; ?>
+                <p class="mt-6 text-slate-400 text-[10px] font-bold uppercase tracking-widest">📦 Listes clôturées</p>
+            <?php endif; ?>
+            <a href="list.php?id=<?= (int)$l['id'] ?>" class="<?= $isArchived ? 'opacity-50 grayscale hover:opacity-80 ' : '' ?>group bg-white p-6 rounded-2xl flex justify-between items-center shadow-sm border border-slate-100 hover:border-<?= $color ?>-200 hover:shadow-md transition-all">
                 <div class="flex items-center gap-5">
                     <div class="w-12 h-12 bg-<?= $color ?>-50 text-<?= $color ?>-500 rounded-xl flex items-center justify-center text-2xl">
                         🎁
@@ -81,6 +84,7 @@ foreach ($lists as $l) {
                         <h3 class="font-bold text-slate-800 text-xl tracking-tight"><?= htmlspecialchars($l['name']) ?></h3>
                         <p class="text-slate-400 text-[10px] font-bold uppercase tracking-widest">
                             <?= $l['count'] ?> souhait<?= $l['count'] > 1 ? 's' : '' ?>
+                            <?php if ($isArchived): ?> · Clôturée le <?= date('d/m/Y', strtotime($l['archived_at'])) ?><?php endif; ?>
                         </p>
                     </div>
                 </div>

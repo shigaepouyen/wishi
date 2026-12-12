@@ -107,7 +107,13 @@
         </div>
     </div>
 
-    <?php if (empty($data['items'])): ?>
+    <?php if (!empty($data['list']['archived_at'])): ?>
+        <div class="max-w-md mx-auto bg-white rounded-3xl p-12 shadow-sm border border-slate-100 text-center">
+            <div class="text-5xl mb-6">🎉</div>
+            <h2 class="text-xl font-bold text-slate-800 mb-2">Cette liste est clôturée</h2>
+            <p class="text-slate-400 text-xs font-medium italic">Les cadeaux ont été offerts. Merci à tous&nbsp;!</p>
+        </div>
+    <?php elseif (empty($data['items'])): ?>
         <div class="max-w-md mx-auto bg-white rounded-3xl p-12 shadow-sm border border-slate-100 text-center">
             <div class="text-5xl mb-6 opacity-20">🎁</div>
             <h2 class="text-xl font-bold text-slate-800 mb-2">Tout a été trouvé !</h2>

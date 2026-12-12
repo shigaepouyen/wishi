@@ -83,7 +83,8 @@ class ListController {
         // 2. Construire la requête des articles
         // Les cadeaux reserves ne sont jamais exposes publiquement : ni pour fouiner,
         // ni pour que la personne gatee devine ce qu'elle va recevoir.
-        $query = "SELECT * FROM items WHERE list_id = ? AND is_taken = 0";
+        // Liste cloturee (cadeaux offerts) : plus rien a reserver.
+        $query = "SELECT * FROM items WHERE list_id = ? AND is_taken = 0" . (!empty($list['archived_at']) ? " AND 0" : "");
         $params = [$list['id']];
 
         if ($category !== '') {
@@ -143,7 +144,7 @@ class ListController {
             SELECT id, name, slug_hub,
                    (SELECT COUNT(*) FROM items WHERE list_id = lists.id AND is_taken = 0) as count
             FROM lists
-            WHERE profile_id = ? AND hub_visible = 1 AND slug_hub IS NOT NULL AND slug_hub != ''
+            WHERE profile_id = ? AND hub_visible = 1 AND archived_at IS NULL AND slug_hub IS NOT NULL AND slug_hub != ''
             ORDER BY created_at DESC
         ");
         $stmt->execute([$profileId]);
@@ -203,6 +204,23 @@ class ListController {
         $stmt = $db->prepare($sql);
         $stmt->execute($params);
 
+        return json_encode(['success' => true]);
+    }
+
+    /**
+     * Cloture (cadeaux offerts) ou reouvre une liste. Cloturee, elle passe grisee en bas de l'univers,
+     * disparait du hub public et n'est plus reservable ; ses cadeaux reserves passent dans
+     * l'archive « deja offerts » des donateurs. Rien n'est supprime : la reouvrir remet tout en place.
+     */
+    public function setArchived(int $id, bool $archived) {
+        AdminAuth::start();
+        if ($error = AdminAuth::ensureListAccessJson($id)) return $error;
+
+        $db = \App\Utils\Database::getConnection();
+        $stmt = $db->prepare($archived
+            ? "UPDATE lists SET archived_at = CURRENT_TIMESTAMP WHERE id = ? AND archived_at IS NULL"
+            : "UPDATE lists SET archived_at = NULL WHERE id = ?");
+        $stmt->execute([$id]);
         return json_encode(['success' => true]);
     }
 
