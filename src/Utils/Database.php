@@ -113,6 +113,18 @@ class Database {
 
                 self::$instance->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_lists_profile_slug_hub ON lists(profile_id, slug_hub);");
 
+                // Migration : liste cloturee (cadeaux offerts) -> archivee, grisee en bas de l'univers
+                $listColumns = self::$instance->query("PRAGMA table_info(lists)")->fetchAll();
+                if (!in_array('archived_at', array_column($listColumns, 'name'), true)) {
+                    self::$instance->exec("ALTER TABLE lists ADD COLUMN archived_at DATETIME;");
+                }
+
+                // Migration : cadeau marque « offert » par le donateur (archive de « Mes cadeaux »)
+                $itemColumns = self::$instance->query("PRAGMA table_info(items)")->fetchAll();
+                if (!in_array('given_at', array_column($itemColumns, 'name'), true)) {
+                    self::$instance->exec("ALTER TABLE items ADD COLUMN given_at DATETIME;");
+                }
+
                 // Migration : assure l'existence de la colonne 'admin_slug' dans 'profiles'
                 $profileColumns = self::$instance->query("PRAGMA table_info(profiles)")->fetchAll();
                 $hasProfileAdminSlug = false;
@@ -191,6 +203,7 @@ class Database {
             slug_hub TEXT, -- Slug court pour les URLs /<profil>/<liste>, unique par profil
             is_surprise INTEGER DEFAULT 1,
             hub_visible INTEGER DEFAULT 0,
+            archived_at DATETIME, -- Liste cloturee : grisee en bas de l'univers, plus reservable
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
         )");
@@ -220,6 +233,7 @@ class Database {
             taken_by TEXT,
             donor_email TEXT,
             donor_token TEXT,
+            given_at DATETIME, -- Marque « offert » par le donateur
             FOREIGN KEY (list_id) REFERENCES lists(id) ON DELETE CASCADE
         )");
 

@@ -168,10 +168,13 @@ class ItemController {
             ))
         )";
 
+    /** Cadeau encore « a offrir » : pas marque offert, et liste pas cloturee par la personne gatee. */
+    private const ACTIVE_GIFT_WHERE = "i.given_at IS NULL AND l.archived_at IS NULL";
+
     public function countMyGifts(?string $token): int {
         if (!Security::isValidDonorToken($token)) return 0;
         $db = \App\Utils\Database::getConnection();
-        $stmt = $db->prepare("SELECT COUNT(*) FROM items i WHERE " . self::MY_GIFTS_WHERE);
+        $stmt = $db->prepare("SELECT COUNT(*) FROM items i JOIN lists l ON i.list_id = l.id WHERE " . self::MY_GIFTS_WHERE . " AND " . self::ACTIVE_GIFT_WHERE);
         $stmt->execute(['token' => $token]);
         return (int)$stmt->fetchColumn();
     }
@@ -181,8 +184,8 @@ class ItemController {
         if (!Security::isValidDonorToken($token)) return [];
         $db = \App\Utils\Database::getConnection();
         $stmt = $db->prepare("
-            SELECT i.id, i.title, i.image_url, i.url, i.price, i.currency, i.price_eur,
-                   l.name AS list_name, l.slug_public, l.slug_hub, l.hub_visible,
+            SELECT i.id, i.title, i.image_url, i.url, i.price, i.currency, i.price_eur, i.given_at,
+                   l.name AS list_name, l.archived_at AS list_archived_at, l.slug_public, l.slug_hub, l.hub_visible,
                    p.name AS owner_name, p.emoji AS owner_emoji, p.slug AS profile_slug, p.color
             FROM items i
             JOIN lists l ON i.list_id = l.id
@@ -269,15 +272,106 @@ class ItemController {
             $db = \App\Utils\Database::getConnection();
 
             // Seul le donateur (meme navigateur, ou navigateur rattache par lien/email) peut annuler.
-            $stmt = $db->prepare("SELECT i.id FROM items i WHERE i.id = :id AND " . self::MY_GIFTS_WHERE);
+            $stmt = $db->prepare("SELECT (" . self::ACTIVE_GIFT_WHERE . ") AS active FROM items i JOIN lists l ON i.list_id = l.id WHERE i.id = :id AND " . self::MY_GIFTS_WHERE);
             $stmt->execute(['id' => $itemId, 'token' => Security::getDonorToken() ?? '']);
+            $active = $stmt->fetchColumn();
 
-            if (!$stmt->fetchColumn()) {
+            if ($active === false) {
                 return json_encode(['error' => 'Ce cadeau n\'est pas (ou plus) réservé à ton nom.']);
+            }
+            if (!(int)$active) {
+                return json_encode(['error' => 'Ce cadeau est déjà offert : il n\'est plus possible d\'annuler sa réservation.']);
             }
 
             $stmt = $db->prepare("UPDATE items SET is_taken = 0, taken_by = NULL, donor_email = NULL, donor_token = NULL WHERE id = ?");
             $stmt->execute([$itemId]);
+
+            return json_encode(['success' => true]);
+        } catch (\PDOException $e) {
+            return json_encode(['error' => 'Erreur base de données : ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Le donateur marque un ou plusieurs de ses cadeaux comme offerts (ou revient en arriere) :
+     * ils quittent « a offrir » pour l'archive de sa page « Mes cadeaux ».
+     */
+    public function markGiven() {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $ids = $input['item_ids'] ?? (isset($input['item_id']) ? [$input['item_id']] : []);
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)$ids))));
+        $given = !isset($input['given']) || (bool)$input['given'];
+
+        if (!$ids) {
+            return json_encode(['error' => 'Aucun cadeau indiqué']);
+        }
+
+        try {
+            $db = \App\Utils\Database::getConnection();
+            $owned = $db->prepare("SELECT i.id FROM items i WHERE i.id = :id AND " . self::MY_GIFTS_WHERE);
+            $update = $db->prepare($given
+                ? "UPDATE items SET given_at = CURRENT_TIMESTAMP WHERE id = ? AND given_at IS NULL"
+                : "UPDATE items SET given_at = NULL WHERE id = ?");
+            $token = Security::getDonorToken() ?? '';
+
+            $db->beginTransaction();
+            $count = 0;
+            foreach ($ids as $id) {
+                $owned->execute(['id' => $id, 'token' => $token]);
+                if (!$owned->fetchColumn()) {
+                    $db->rollBack();
+                    return json_encode(['error' => 'Ce cadeau n\'est pas (ou plus) réservé à ton nom.']);
+                }
+                $update->execute([$id]);
+                $count += $update->rowCount();
+            }
+            $db->commit();
+
+            return json_encode(['success' => true, 'count' => $count]);
+        } catch (\PDOException $e) {
+            if (isset($db) && $db->inTransaction()) $db->rollBack();
+            return json_encode(['error' => 'Erreur base de données : ' . $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Deplace un souhait vers une autre liste du meme profil. Il arrive en tete de la liste cible
+     * et garde sa reservation eventuelle.
+     */
+    public function move() {
+        AdminAuth::start();
+
+        $input = json_decode(file_get_contents('php://input'), true);
+        $id = (int)($input['id'] ?? 0);
+        $targetListId = (int)($input['list_id'] ?? 0);
+
+        if (!$id || !$targetListId) return json_encode(['error' => 'Données manquantes']);
+        if ($error = AdminAuth::ensureItemAccessJson($id)) return $error;
+        if ($error = AdminAuth::ensureListAccessJson($targetListId)) return $error;
+
+        try {
+            $db = Database::getConnection();
+            $stmt = $db->prepare("SELECT i.list_id, i.url, l.profile_id FROM items i JOIN lists l ON i.list_id = l.id WHERE i.id = ?");
+            $stmt->execute([$id]);
+            $item = $stmt->fetch();
+            if (!$item) return json_encode(['error' => 'Souhait introuvable']);
+
+            if ((int)$item['list_id'] === $targetListId) {
+                return json_encode(['error' => 'Ce souhait est déjà dans cette liste.']);
+            }
+            if (AdminAuth::getProfileIdForList($targetListId) !== (int)$item['profile_id']) {
+                return json_encode(['error' => 'On ne peut déplacer un souhait que vers une liste du même univers.']);
+            }
+            if (!empty($item['url']) && $this->isDuplicate($targetListId, (string)$item['url'])) {
+                return json_encode(['error' => 'Ce lien existe déjà dans la liste de destination.']);
+            }
+
+            $posStmt = $db->prepare("SELECT MIN(position) FROM items WHERE list_id = ?");
+            $posStmt->execute([$targetListId]);
+            $minPos = (int)$posStmt->fetchColumn();
+
+            $stmt = $db->prepare("UPDATE items SET list_id = ?, position = ? WHERE id = ?");
+            $stmt->execute([$targetListId, $minPos - 1, $id]);
 
             return json_encode(['success' => true]);
         } catch (\PDOException $e) {

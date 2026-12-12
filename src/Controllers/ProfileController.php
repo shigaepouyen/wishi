@@ -58,7 +58,7 @@ class ProfileController {
             (SELECT COUNT(*) FROM items WHERE list_id = l.id) as count
             FROM lists l
             WHERE l.profile_id = ?
-            ORDER BY l.created_at DESC
+            ORDER BY (l.archived_at IS NOT NULL) ASC, l.created_at DESC
         ");
         $stmtLists->execute([$profile['id']]);
         $lists = $stmtLists->fetchAll();
@@ -85,7 +85,7 @@ class ProfileController {
             (SELECT COUNT(*) FROM items WHERE list_id = l.id) as count
             FROM lists l
             WHERE l.profile_id = ?
-            ORDER BY l.created_at DESC
+            ORDER BY (l.archived_at IS NOT NULL) ASC, l.created_at DESC
         ");
         $stmtLists->execute([$profile['id']]);
         $lists = $stmtLists->fetchAll();
@@ -116,7 +116,7 @@ class ProfileController {
             SELECT l.id, l.name, l.slug_public, l.slug_hub,
             (SELECT COUNT(*) FROM items WHERE list_id = l.id) as count
             FROM lists l
-            WHERE l.profile_id = ? AND l.hub_visible = 1 AND l.slug_hub IS NOT NULL AND l.slug_hub != ''
+            WHERE l.profile_id = ? AND l.hub_visible = 1 AND l.archived_at IS NULL AND l.slug_hub IS NOT NULL AND l.slug_hub != ''
             ORDER BY l.created_at DESC
         ");
         $stmtLists->execute([$profile['id']]);
@@ -145,7 +145,7 @@ class ProfileController {
                    (SELECT COUNT(*) FROM items WHERE list_id = l.id) as count
             FROM lists l
             JOIN profiles p ON l.profile_id = p.id
-            WHERE l.hub_visible = 1 AND l.slug_hub IS NOT NULL AND l.slug_hub != ''
+            WHERE l.hub_visible = 1 AND l.archived_at IS NULL AND l.slug_hub IS NOT NULL AND l.slug_hub != ''
             ORDER BY p.name ASC, l.created_at DESC
         ")->fetchAll();
 

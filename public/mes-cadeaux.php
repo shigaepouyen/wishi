@@ -21,12 +21,20 @@ if (isset($_GET['k'])) {
 $token = Security::getDonorToken();
 $gifts = $controller->myGifts($token);
 
-// Regroupement par personne gâtée
+// Regroupement par personne gâtée : d'un côté les cadeaux encore à offrir, de l'autre l'archive
+// (marqués offerts par le donateur, ou liste clôturée par la personne gâtée).
 $groups = [];
+$archivedGroups = [];
 foreach ($gifts as $gift) {
     $key = $gift['profile_slug'];
-    if (!isset($groups[$key])) {
-        $groups[$key] = [
+    $gift['is_archived'] = !empty($gift['given_at']) || !empty($gift['list_archived_at']);
+    if ($gift['is_archived']) {
+        $target = &$archivedGroups;
+    } else {
+        $target = &$groups;
+    }
+    if (!isset($target[$key])) {
+        $target[$key] = [
             'name' => $gift['owner_name'],
             'emoji' => $gift['owner_emoji'] ?: '🎁',
             'color' => $gift['color'] ?: 'indigo',
@@ -36,8 +44,10 @@ foreach ($gifts as $gift) {
     $gift['list_url'] = ($gift['hub_visible'] && $gift['slug_hub'])
         ? '/' . rawurlencode($gift['profile_slug']) . '/' . rawurlencode($gift['slug_hub'])
         : '/view.php?s=' . rawurlencode($gift['slug_public']);
-    $groups[$key]['items'][] = $gift;
+    $target[$key]['items'][] = $gift;
+    unset($target);
 }
+$archivedCount = array_sum(array_map(fn($g) => count($g['items']), $archivedGroups));
 
 $myGiftsLink = ($token && $gifts) ? ItemController::myGiftsLink($token) : null;
 
@@ -76,6 +86,17 @@ include __DIR__ . '/../views/components/share_link_script.php';
                 } finally {
                     this.searching = false;
                 }
+            },
+            async setGiven(ids, given, question) {
+                if (question && !confirm(question)) return;
+                const response = await fetch("/api/mark_given.php", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({ item_ids: ids, given: given })
+                });
+                const result = await response.json();
+                if (result.success) window.location.reload();
+                else alert(result.error || "Une erreur est survenue");
             },
             async cancelGift(id, title) {
                 if (!confirm("Annuler la réservation de « " + title + " » ?\n\nLe cadeau redeviendra disponible pour le reste de la famille.")) return;

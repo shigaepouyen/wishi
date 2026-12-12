@@ -35,6 +35,18 @@
         </div>
     </header>
 
+    <?php if ($isArchived): ?>
+        <div class="mb-8 rounded-2xl bg-slate-100 border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p class="text-sm text-slate-600 leading-snug">
+                <strong class="text-slate-800">📦 Liste clôturée le <?= date('d/m/Y', strtotime($list['archived_at'])) ?>.</strong>
+                La famille ne la voit plus et ne peut plus rien y réserver.
+            </p>
+            <button @click="setArchived(false)" class="shrink-0 px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wider hover:border-<?= $color ?>-300 hover:text-<?= $color ?>-600 transition-all">
+                Rouvrir la liste
+            </button>
+        </div>
+    <?php endif; ?>
+
     <div class="mb-8 overflow-x-auto pb-2">
         <div class="flex items-center gap-4">
             <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest shrink-0">Filtrer par catégorie :</span>
@@ -109,6 +121,9 @@
                         <button @click="editItem(<?= htmlspecialchars(json_encode($item)) ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Modifier</button>
                         <?php if (!empty($item['url'])): ?>
                             <a href="<?= htmlspecialchars($item['url']) ?>" target="_blank" rel="noreferrer noopener" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Voir</a>
+                        <?php endif; ?>
+                        <?php if (!empty($otherLists)): ?>
+                            <button @click="openMove(<?= (int)$item['id'] ?>, <?= htmlspecialchars(json_encode($item['title']), ENT_QUOTES, 'UTF-8') ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Déplacer</button>
                         <?php endif; ?>
                         <button @click="confirmDeletion(<?= $item['id'] ?>)" class="text-[9px] font-bold text-slate-300 hover:text-red-500 uppercase tracking-widest ml-auto">Supprimer</button>
                     </div>
@@ -207,6 +222,27 @@
         </div>
     </div>
 
+    <!-- Move Modal -->
+    <div x-show="moveModalOpen" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[110] flex items-center justify-center p-4" x-cloak x-transition>
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl" @click.away="moveModalOpen = false">
+            <h3 class="text-lg font-bold text-slate-900 mb-1">Déplacer ce vœu</h3>
+            <p class="text-slate-500 text-xs mb-6 truncate-2-lines" x-text="moveItem.title"></p>
+            <label class="text-[10px] font-black uppercase text-slate-400 tracking-widest mb-1 block">Vers la liste</label>
+            <select x-model="moveTarget" class="w-full border-b border-slate-200 py-2 outline-none focus:border-<?= $color ?>-500 font-bold bg-transparent mb-3">
+                <template x-for="l in otherLists" :key="l.id">
+                    <option :value="String(l.id)" x-text="l.name + (l.archived ? ' (clôturée)' : '')"></option>
+                </template>
+            </select>
+            <p class="text-[10px] text-slate-400 leading-snug mb-8">Il arrive en tête de l'autre liste et garde sa réservation s'il en a une.</p>
+            <div class="flex flex-col gap-2">
+                <button @click="executeMove()" :disabled="moving || !moveTarget" class="w-full py-4 bg-<?= $color ?>-600 text-white rounded-xl font-bold hover:brightness-110 transition-all disabled:opacity-50">
+                    <span x-text="moving ? 'Déplacement…' : 'Déplacer'"></span>
+                </button>
+                <button @click="moveModalOpen = false" class="w-full py-3 text-slate-400 font-bold text-[10px] uppercase tracking-widest">Annuler</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Delete Modal -->
     <div x-show="deleteModalOpen" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[110] flex items-center justify-center p-4" x-cloak x-transition>
         <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center">
@@ -300,6 +336,18 @@
                     .toggle-checkbox:checked + .toggle-label { background-color: #1e293b; }
                     .toggle-checkbox { right: 16px; transition: all 0.3s; }
                 </style>
+
+                <div class="p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                    <?php if ($isArchived): ?>
+                        <p class="text-sm font-bold text-slate-800 mb-1">📦 Liste clôturée</p>
+                        <p class="text-[10px] text-slate-400 leading-snug mb-3">Grisée en bas de ton univers, invisible pour la famille.</p>
+                        <button @click="setArchived(false)" class="w-full py-2.5 px-4 rounded-xl bg-white border border-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wider hover:bg-slate-100 transition-all">Rouvrir la liste</button>
+                    <?php else: ?>
+                        <p class="text-sm font-bold text-slate-800 mb-1">🎉 Les cadeaux ont été offerts&nbsp;?</p>
+                        <p class="text-[10px] text-slate-400 leading-snug mb-3">Clôture la liste : elle passe en grisé en bas de ton univers et la famille ne la voit plus. Rien n'est supprimé.</p>
+                        <button @click="setArchived(true)" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider hover:bg-slate-700 transition-all">📦 Clôturer la liste</button>
+                    <?php endif; ?>
+                </div>
 
                 <div class="grid grid-cols-2 gap-4">
                     <button @click="resetReservations()" class="py-2.5 px-4 rounded-xl bg-slate-50 text-slate-600 text-[10px] font-bold uppercase tracking-wider hover:bg-slate-100 transition-all">
