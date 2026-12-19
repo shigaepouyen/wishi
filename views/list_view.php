@@ -131,6 +131,7 @@
                         <?php if (!empty($otherLists)): ?>
                             <button @click="openMove(<?= (int)$item['id'] ?>, <?= htmlspecialchars(json_encode($item['title']), ENT_QUOTES, 'UTF-8') ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Déplacer</button>
                         <?php endif; ?>
+                        <button @click="setGiven(<?= (int)$item['id'] ?>, true)" title="Je l'ai reçu : le ranger dans « Déjà offerts »" class="text-[9px] font-bold text-slate-400 hover:text-green-600 uppercase tracking-widest">Offert</button>
                         <button @click="confirmDeletion(<?= $item['id'] ?>)" class="text-[9px] font-bold text-slate-300 hover:text-red-500 uppercase tracking-widest ml-auto">Supprimer</button>
                     </div>
                 </div>
@@ -156,6 +157,7 @@
                                 le <?= date('d/m/Y', strtotime($item['given_at'])) ?>
                             </p>
                         </div>
+                        <button @click="setGiven(<?= (int)$item['id'] ?>, false)" title="Remettre dans les cadeaux à offrir" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest whitespace-nowrap">↩︎ Pas encore offert</button>
                         <?php if (!empty($otherLists)): ?>
                             <button @click="openMove(<?= (int)$item['id'] ?>, <?= htmlspecialchars(json_encode($item['title']), ENT_QUOTES, 'UTF-8') ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Déplacer</button>
                         <?php endif; ?>

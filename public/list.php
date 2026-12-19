@@ -377,6 +377,25 @@ function adminList() {
             this.moving = false;
         },
 
+        async setGiven(id, given) {
+            try {
+                const response = await fetch("api/mark_given_owner.php", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json", "X-CSRF-Token": window.WISHI_CSRF},
+                    body: JSON.stringify({ id: id, given: given })
+                });
+                const result = await response.json();
+                if (result.success) {
+                    window.dispatchEvent(new CustomEvent("notify", { detail: { message: given ? "Rangé dans « Déjà offerts »" : "Remis dans la liste", type: "success" } }));
+                    setTimeout(() => window.location.reload(), 500);
+                    return;
+                }
+                window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Erreur : " + result.error, type: "error" } }));
+            } catch (e) {
+                window.dispatchEvent(new CustomEvent("notify", { detail: { message: "Impossible de joindre Wishi.", type: "error" } }));
+            }
+        },
+
         async setArchived(archived) {
             const message = archived
                 ? "Clôturer cette liste ?\n\nElle passera en grisé en bas de ton univers et ne sera plus visible ni réservable par la famille. Les cadeaux réservés passeront dans « déjà offerts » chez ceux qui les ont réservés. Rien n’est supprimé : tu pourras la rouvrir."
