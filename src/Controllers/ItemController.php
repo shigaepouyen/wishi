@@ -335,6 +335,36 @@ class ItemController {
     }
 
     /**
+     * Le proprietaire de la liste marque lui-meme un souhait comme offert (ou revient en arriere).
+     * Un souhait offert sans reservation devient reserve, pour disparaitre de la page publique ;
+     * en revenant en arriere, il redevient libre s'il n'avait pas de donateur.
+     */
+    public function markGivenByOwner() {
+        AdminAuth::start();
+
+        $input = json_decode(file_get_contents('php://input'), true);
+        $id = (int)($input['id'] ?? 0);
+        $given = !isset($input['given']) || (bool)$input['given'];
+
+        if (!$id) return json_encode(['error' => 'Données manquantes']);
+        if ($error = AdminAuth::ensureItemAccessJson($id)) return $error;
+
+        try {
+            $db = Database::getConnection();
+            $stmt = $db->prepare($given
+                ? "UPDATE items SET given_at = CURRENT_TIMESTAMP, is_taken = 1 WHERE id = ? AND given_at IS NULL"
+                : "UPDATE items SET given_at = NULL,
+                       is_taken = CASE WHEN COALESCE(taken_by, '') = '' AND donor_token IS NULL AND donor_email IS NULL THEN 0 ELSE 1 END
+                   WHERE id = ?");
+            $stmt->execute([$id]);
+
+            return json_encode(['success' => true]);
+        } catch (\PDOException $e) {
+            return json_encode(['error' => 'Erreur base de données : ' . $e->getMessage()]);
+        }
+    }
+
+    /**
      * Deplace un souhait vers une autre liste du meme profil. Il arrive en tete de la liste cible
      * et garde sa reservation eventuelle.
      */
