@@ -1,3 +1,9 @@
+<?php
+    // Un cadeau marque « offert » par le donateur a ete remis : plus de surprise a proteger,
+    // on le range dans « Deja offerts » en bas, meme en mode Surprise.
+    $givenItems = array_values(array_filter($items, fn($i) => !empty($i['given_at'])));
+    $activeItems = array_values(array_filter($items, fn($i) => empty($i['given_at'])));
+?>
 <div class="max-w-5xl mx-auto py-10 px-4">
     
     <header class="mb-10 flex flex-col md:flex-row justify-between items-center gap-6">
@@ -71,12 +77,12 @@
     </div>
 
     <div id="items-grid" class="flex flex-wrap gap-6">
-        <?php if (empty($items)): ?>
+        <?php if (empty($activeItems)): ?>
             <div class="w-full text-center py-20 bg-white rounded-3xl border-2 border-dashed border-slate-100">
-                <p class="text-slate-300 font-bold uppercase text-[10px] tracking-widest">Cette liste est vide</p>
+                <p class="text-slate-300 font-bold uppercase text-[10px] tracking-widest"><?= empty($givenItems) ? 'Cette liste est vide' : 'Tous les cadeaux ont été offerts 🎉' ?></p>
             </div>
         <?php else: ?>
-            <?php foreach ($items as $item): ?>
+            <?php foreach ($activeItems as $item): ?>
                 <div data-id="<?= $item['id'] ?>" class="w-full md:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex flex-col group relative transition-shadow hover:shadow-md <?= $item['priority'] == 3 ? "ring-1 ring-amber-400" : '' ?>">
                     
                     <div class="flex justify-between items-start mb-4">
@@ -131,6 +137,34 @@
             <?php endforeach; ?>
         <?php endif; ?>
     </div>
+
+    <?php if (!empty($givenItems)): ?>
+        <details class="group mt-10 bg-white/60 rounded-3xl border border-slate-200">
+            <summary class="flex items-center justify-between gap-3 px-6 py-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                <span class="font-black text-slate-500">📦 Déjà offerts <span class="font-bold text-slate-400">(<?= count($givenItems) ?>)</span></span>
+                <svg class="w-5 h-5 shrink-0 text-slate-400 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="3" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <ul class="px-6 pb-6 space-y-2">
+                <?php foreach ($givenItems as $item): ?>
+                    <li class="flex items-center gap-3 rounded-2xl bg-white p-3 border border-slate-100 opacity-70">
+                        <img src="<?= htmlspecialchars($item['image_url'] ?: 'assets/img/wishi-placeholder.png') ?>" alt=""
+                             class="w-12 h-12 shrink-0 rounded-lg object-cover bg-slate-50 grayscale">
+                        <div class="flex-1 min-w-0">
+                            <p class="font-bold text-slate-600 text-sm leading-tight truncate"><?= htmlspecialchars($item['title']) ?></p>
+                            <p class="text-[11px] text-slate-400">
+                                Offert par <?= htmlspecialchars($item['taken_by'] ?: 'quelqu\'un') ?>
+                                le <?= date('d/m/Y', strtotime($item['given_at'])) ?>
+                            </p>
+                        </div>
+                        <?php if (!empty($otherLists)): ?>
+                            <button @click="openMove(<?= (int)$item['id'] ?>, <?= htmlspecialchars(json_encode($item['title']), ENT_QUOTES, 'UTF-8') ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Déplacer</button>
+                        <?php endif; ?>
+                        <button @click="confirmDeletion(<?= (int)$item['id'] ?>)" class="text-[9px] font-bold text-slate-300 hover:text-red-500 uppercase tracking-widest">Supprimer</button>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </details>
+    <?php endif; ?>
 
     <!-- Edit Modal -->
     <div x-show="editModalOpen" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4" x-cloak x-transition>
