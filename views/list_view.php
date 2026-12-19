@@ -123,7 +123,7 @@
                         <p class="text-xs text-slate-500 leading-snug mb-3"><?= nl2br(htmlspecialchars($item['description'])) ?></p>
                     <?php endif; ?>
 
-                    <div class="flex gap-4 mt-auto pt-3 border-t border-slate-50">
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-auto pt-3 border-t border-slate-50">
                         <button @click="editItem(<?= htmlspecialchars(json_encode($item)) ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Modifier</button>
                         <?php if (!empty($item['url'])): ?>
                             <a href="<?= htmlspecialchars($item['url']) ?>" target="_blank" rel="noreferrer noopener" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Voir</a>
