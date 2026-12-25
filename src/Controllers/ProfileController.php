@@ -371,8 +371,11 @@ class ProfileController {
 
         try {
             $db = Database::getConnection();
+            $db->beginTransaction();
+            \App\Utils\WithdrawnGifts::record('p.id', (int)$id, \App\Utils\WithdrawnGifts::DELETED);
             $stmt = $db->prepare("DELETE FROM profiles WHERE id = ?");
             $stmt->execute([$id]);
+            $db->commit();
             return json_encode(['success' => true]);
         } catch (Exception $e) {
             return json_encode(['error' => $e->getMessage()]);

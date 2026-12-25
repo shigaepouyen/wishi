@@ -190,7 +190,7 @@
                     <div>
                         <label for="donor_email" class="text-sm font-bold text-slate-700 block mb-2 px-1">Ton email <span class="font-medium text-slate-400">(facultatif, conseillé)</span></label>
                         <input id="donor_email" type="email" x-model="donorEmail" placeholder="toi@email.com" autocomplete="email" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 outline-none focus:border-<?= $color ?>-500 focus:bg-white font-bold transition-all">
-                        <p class="text-xs text-slate-500 mt-2 px-1 leading-snug">Il sert seulement à retrouver tes cadeaux si tu changes de téléphone ou d'ordinateur. Personne ne le voit, et tu ne recevras aucun message.</p>
+                        <p class="text-xs text-slate-500 mt-2 px-1 leading-snug">Il sert seulement à t'envoyer un lien, si tu le demandes, pour retrouver tes cadeaux sur un autre téléphone ou ordinateur. Personne ne le voit.</p>
                     </div>
                     <p x-show="errorMessage" x-text="errorMessage" class="text-sm font-bold text-red-600"></p>
                     <button type="submit" :disabled="sending" class="w-full py-4 bg-<?= $color ?>-600 text-white rounded-xl font-bold shadow-lg shadow-<?= $color ?>-100 hover:brightness-110 active:scale-95 transition-all text-lg disabled:opacity-60">
