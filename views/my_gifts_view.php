@@ -10,8 +10,32 @@
 
     <?php if ($linkInvalid): ?>
         <div class="mb-8 rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
-            Ce lien ne contient plus aucun cadeau réservé (ils ont peut-être été annulés). Tu peux les rechercher avec ton email ci-dessous.
+            Ce lien a expiré ou ne contient plus aucun cadeau réservé. Tu peux en recevoir un nouveau avec ton email, en bas de la page.
         </div>
+    <?php endif; ?>
+
+    <?php if ($withdrawn): ?>
+        <section class="mb-8 rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
+            <h2 class="font-bold mb-1">⚠️ Des changements sur tes cadeaux</h2>
+            <p class="leading-snug mb-4">Si tu ne les as pas encore achetés, parles-en d'abord à la famille.</p>
+            <ul class="space-y-3">
+                <?php foreach ($withdrawn as $gift): ?>
+                    <li class="flex items-center gap-3 rounded-2xl bg-white p-3 border border-slate-100">
+                        <div class="flex-1 min-w-0">
+                            <p class="font-bold text-slate-800 leading-tight"><?= htmlspecialchars($gift['title']) ?></p>
+                            <p class="text-xs text-slate-500 mt-1 leading-snug">
+                                Pour <?= htmlspecialchars((string)$gift['owner_name']) ?>&nbsp;:
+                                <?= $gift['reason'] === \App\Utils\WithdrawnGifts::RESET
+                                    ? "ta réservation a été annulée, quelqu'un d'autre peut maintenant le prendre."
+                                    : "ce cadeau n'est plus sur la liste." ?>
+                            </p>
+                        </div>
+                        <button type="button" @click="dismissWithdrawn(<?= (int)$gift['id'] ?>)"
+                                class="shrink-0 px-3 py-2 rounded-xl bg-white border border-slate-200 text-slate-500 text-xs font-bold hover:border-emerald-300 hover:text-emerald-600 transition-colors">J'ai compris</button>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </section>
     <?php endif; ?>
 
     <?php if (empty($groups) && $archivedCount > 0): ?>
@@ -138,12 +162,13 @@
 
     <section class="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
         <h2 class="font-black text-slate-900 mb-1">Tu as réservé ailleurs&nbsp;?</h2>
-        <p class="text-sm text-slate-600 leading-snug mb-4">Si tu avais donné ton email en réservant, tape-le ici pour retrouver tes cadeaux sur cet appareil.</p>
-        <form class="flex flex-col sm:flex-row gap-2" @submit.prevent="findByEmail()">
+        <p class="text-sm text-slate-600 leading-snug mb-4">Si tu avais donné ton email en réservant, tape-le ici&nbsp;: tu recevras un lien à ouvrir sur cet appareil.</p>
+        <form x-show="!linkSent" class="flex flex-col sm:flex-row gap-2" @submit.prevent="findByEmail()">
             <input type="email" x-model="email" placeholder="toi@email.com" autocomplete="email" aria-label="Ton email"
                    class="flex-1 min-w-0 px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 outline-none focus:border-indigo-500 focus:bg-white font-bold transition-all">
-            <button type="submit" :disabled="searching" class="px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:brightness-110 transition-all disabled:opacity-60">Retrouver</button>
+            <button type="submit" :disabled="searching" class="px-6 py-3 bg-indigo-600 text-white rounded-xl font-bold text-sm hover:brightness-110 transition-all disabled:opacity-60">Recevoir le lien</button>
         </form>
+        <p x-show="linkSent" x-cloak class="text-sm font-bold text-slate-700 leading-snug">📬 Si des cadeaux ont été réservés avec cet email, un lien vient de partir. Regarde aussi dans les indésirables. Rien reçu&nbsp;? Demande à Elodie ou JC.</p>
         <p x-show="emailMessage" x-text="emailMessage" class="text-sm font-bold text-red-600 mt-3"></p>
     </section>
 </div>

@@ -96,6 +96,7 @@ function adminList() {
         images: [],
         currentImageIndex: 0,
         itemToDelete: null,
+        takenBy: "",
         moveModalOpen: false,
         moveItem: { id: null, title: "" },
         moveTarget: "",
@@ -321,8 +322,9 @@ function adminList() {
             }
         },
 
-        confirmDeletion(id) {
+        confirmDeletion(id, takenBy = "") {
             this.itemToDelete = id;
+            this.takenBy = takenBy;
             this.deleteModalOpen = true;
         },
 
@@ -412,7 +414,7 @@ function adminList() {
         },
 
         async resetReservations() {
-            if(!confirm("Veux-tu vraiment rendre tous les cadeaux de nouveau disponibles ?")) return;
+            if(!confirm("Rendre tous les cadeaux de nouveau disponibles ?\n\nLes réservations de la famille seront annulées, même pour les cadeaux déjà achetés. Chacun sera prévenu sur sa page « Mes cadeaux ».")) return;
             const response = await fetch("api/reset_list.php", {
                 method: "POST",
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": window.WISHI_CSRF},
@@ -423,7 +425,7 @@ function adminList() {
         },
 
         async deleteList() {
-            if(!confirm("ALERTE : Supprimer définitivement cette liste et tous ses cadeaux ?")) return;
+            if(!confirm("ALERTE : Supprimer définitivement cette liste et tous ses cadeaux ?\n\nCertains sont peut-être déjà réservés ou achetés. Les personnes concernées seront prévenues sur leur page « Mes cadeaux ». Si les cadeaux ont été offerts, « Clôturer la liste » suffit.")) return;
             const response = await fetch("api/delete_list.php", {
                 method: "POST",
                 headers: {"Content-Type": "application/json", "X-CSRF-Token": window.WISHI_CSRF},

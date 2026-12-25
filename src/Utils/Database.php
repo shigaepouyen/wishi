@@ -175,6 +175,33 @@ class Database {
             } catch (\Exception $e) {
                 error_log('Wishi migration automatique échouée : ' . $e->getMessage());
             }
+
+            // Emails verifies par lien : seul un navigateur passe par le lien recu voit
+            // les cadeaux reserves ailleurs avec cet email.
+            self::$instance->exec("CREATE TABLE IF NOT EXISTS donor_emails (
+                donor_token TEXT NOT NULL,
+                email TEXT NOT NULL,
+                verified_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (donor_token, email)
+            )");
+            self::$instance->exec("CREATE TABLE IF NOT EXISTS gift_links (
+                token_hash TEXT PRIMARY KEY,
+                email TEXT NOT NULL,
+                expires_at INTEGER NOT NULL
+            )");
+            // Cadeaux reserves puis retires par la personne gatee (voir WithdrawnGifts)
+            self::$instance->exec("CREATE TABLE IF NOT EXISTS withdrawn_gifts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                donor_token TEXT,
+                donor_email TEXT,
+                title TEXT NOT NULL,
+                image_url TEXT,
+                url TEXT,
+                owner_name TEXT,
+                owner_emoji TEXT,
+                reason TEXT NOT NULL,
+                withdrawn_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )");
         }
         return self::$instance;
     }

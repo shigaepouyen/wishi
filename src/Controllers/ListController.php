@@ -229,8 +229,11 @@ class ListController {
         if ($error = AdminAuth::ensureListAccessJson($id)) return $error;
 
         $db = \App\Utils\Database::getConnection();
+        $db->beginTransaction();
+        \App\Utils\WithdrawnGifts::record('l.id', $id, \App\Utils\WithdrawnGifts::RESET);
         $stmt = $db->prepare("UPDATE items SET is_taken = 0, taken_by = NULL, donor_email = NULL, donor_token = NULL WHERE list_id = ?");
         $stmt->execute([$id]);
+        $db->commit();
         return json_encode(['success' => true]);
     }
 
@@ -239,11 +242,14 @@ class ListController {
         if ($error = AdminAuth::ensureListAccessJson($id)) return $error;
 
         $db = \App\Utils\Database::getConnection();
+        $db->beginTransaction();
+        \App\Utils\WithdrawnGifts::record('l.id', $id, \App\Utils\WithdrawnGifts::DELETED);
         // On supprime les items puis la liste
         $stmt = $db->prepare("DELETE FROM items WHERE list_id = ?");
         $stmt->execute([$id]);
         $stmt = $db->prepare("DELETE FROM lists WHERE id = ?");
         $stmt->execute([$id]);
+        $db->commit();
         return json_encode(['success' => true]);
     }
 

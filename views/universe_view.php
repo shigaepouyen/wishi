@@ -152,7 +152,7 @@ foreach ($lists as $l) {
                     </button>
 
                     <button @click="
-                        if(confirm('🚨 Supprimer définitivement cet univers et TOUTES ses listes ?')) {
+                        if(confirm('🚨 Supprimer définitivement cet univers et TOUTES ses listes ?\n\nDes cadeaux y sont peut-être déjà réservés ou achetés. Les personnes concernées seront prévenues sur leur page « Mes cadeaux ».')) {
                             fetch('api/delete_profile.php', {
                                 method: 'POST',
                                 headers: {'Content-Type': 'application/json', 'X-CSRF-Token': window.WISHI_CSRF},

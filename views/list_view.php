@@ -3,6 +3,9 @@
     // on le range dans « Deja offerts » en bas, meme en mode Surprise.
     $givenItems = array_values(array_filter($items, fn($i) => !empty($i['given_at'])));
     $activeItems = array_values(array_filter($items, fn($i) => empty($i['given_at'])));
+    // Jamais dans le code de la page : la surprise y serait lisible, et donor_token donne
+    // acces a tous les cadeaux du donateur.
+    $donorFields = array_flip(['is_taken', 'taken_by', 'donor_email', 'donor_token', 'given_at']);
 ?>
 <div class="max-w-5xl mx-auto py-10 px-4">
     
@@ -124,7 +127,7 @@
                     <?php endif; ?>
 
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-auto pt-3 border-t border-slate-50">
-                        <button @click="editItem(<?= htmlspecialchars(json_encode($item)) ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Modifier</button>
+                        <button @click="editItem(<?= htmlspecialchars(json_encode(array_diff_key($item, $donorFields))) ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Modifier</button>
                         <?php if (!empty($item['url'])): ?>
                             <a href="<?= htmlspecialchars($item['url']) ?>" target="_blank" rel="noreferrer noopener" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Voir</a>
                         <?php endif; ?>
@@ -132,7 +135,7 @@
                             <button @click="openMove(<?= (int)$item['id'] ?>, <?= htmlspecialchars(json_encode($item['title']), ENT_QUOTES, 'UTF-8') ?>)" class="text-[9px] font-bold text-slate-400 hover:text-<?= $color ?>-600 uppercase tracking-widest">Déplacer</button>
                         <?php endif; ?>
                         <button @click="setGiven(<?= (int)$item['id'] ?>, true)" title="Je l'ai reçu : le ranger dans « Déjà offerts »" class="text-[9px] font-bold text-slate-400 hover:text-green-600 uppercase tracking-widest">Offert</button>
-                        <button @click="confirmDeletion(<?= $item['id'] ?>)" class="text-[9px] font-bold text-slate-300 hover:text-red-500 uppercase tracking-widest ml-auto">Supprimer</button>
+                        <button @click="confirmDeletion(<?= (int)$item['id'] ?>, <?= htmlspecialchars(json_encode($item['is_taken'] && !$list['is_surprise'] ? ($item['taken_by'] ?: 'Quelqu\'un') : ''), ENT_QUOTES, 'UTF-8') ?>)" class="text-[9px] font-bold text-slate-300 hover:text-red-500 uppercase tracking-widest ml-auto">Supprimer</button>
                     </div>
                 </div>
             <?php endforeach; ?>
@@ -283,7 +286,12 @@
     <div x-show="deleteModalOpen" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[110] flex items-center justify-center p-4" x-cloak x-transition>
         <div class="bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center">
             <h3 class="text-lg font-bold text-slate-900 mb-2">Supprimer ce vœu ?</h3>
-            <p class="text-slate-400 text-xs mb-8 italic">Cette action est irréversible.</p>
+            <?php if ($list['is_surprise']): ?>
+                <p class="text-slate-500 text-sm mb-8 leading-snug">Quelqu'un l'a peut-être déjà réservé, ou même acheté&nbsp;: en mode surprise, Wishi ne peut pas te le dire. Si c'est le cas, cette personne sera prévenue sur sa page «&nbsp;Mes cadeaux&nbsp;». Cette action est irréversible.</p>
+            <?php else: ?>
+                <p x-show="takenBy" class="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-4 leading-snug">⚠️ <strong x-text="takenBy"></strong> l'a déjà réservé, et l'a peut-être acheté. Préviens cette personne avant de le supprimer.</p>
+                <p class="text-slate-400 text-xs mb-8 italic">Cette action est irréversible.</p>
+            <?php endif; ?>
             <div class="flex flex-col gap-2">
                 <button @click="executeDelete()" class="w-full py-4 bg-red-500 text-white rounded-xl font-bold hover:bg-red-600 transition-all">Oui, supprimer</button>
                 <button @click="deleteModalOpen = false" class="w-full py-3 text-slate-400 font-bold text-[10px] uppercase tracking-widest">Annuler</button>

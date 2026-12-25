@@ -81,9 +81,15 @@ l'effet de surprise.
     lien boutique et « Annuler ». Un bouton « Mes cadeaux (n) » est affiché en
     haut des listes et des univers publics.
 -   **Changer d'appareil :** un lien personnel (`/mes-cadeaux?k=…`) à s'envoyer
-    par SMS/email via la feuille de partage du téléphone, ou l'email saisi à la
-    réservation (limite d'essais) rattachent un autre appareil au même
-    donateur. Seul le donateur peut annuler sa réservation.
+    par SMS/email via la feuille de partage du téléphone, rattache un autre
+    appareil au même donateur. Sinon, « Recevoir le lien » envoie un lien valable
+    24 h à l'email saisi à la réservation. Saisir un email ne montre jamais les
+    cadeaux de quelqu'un : il faut ouvrir le lien reçu. Seul le donateur peut
+    annuler sa réservation.
+-   **Cadeau retiré après réservation :** si la personne gâtée supprime un souhait,
+    une liste ou un univers, ou annule les réservations, chaque donateur concerné voit
+    un avertissement sur sa page (180 jours au plus). Avant de supprimer, Wishi dit qui
+    a réservé, sauf en mode surprise, où il prévient sans rien révéler.
 -   **Mode admin vs public :** le propriétaire gère ses envies (ajout, édition, tri) tandis que les proches accèdent à une vue dédiée pour offrir.
 
 ### 📱 Expérience mobile (PWA)
@@ -134,7 +140,12 @@ serveur, à la racine de Wishi :
 La clé est enregistrée dans `data/gemini.key` (jamais versionnée ni écrasée par le
 déploiement). Pour couper l'IA, supprimez ce fichier.
 
-### 5. Lancement
+### 5. E-mails
+
+Le lien vers « Mes cadeaux » part par la fonction `mail()` de l'hébergement. L'adresse du
+site et l'expéditeur se règlent dans `config/config.php`.
+
+### 6. Lancement
 
 Utilisez le serveur intégré de PHP pour tester localement :
 
@@ -145,6 +156,14 @@ php -S localhost:8000 -t public
 Puis ouvrez :
 
     http://localhost:8000
+
+### 7. Tests
+
+``` bash
+php tests/mes_cadeaux.php
+```
+
+Le script travaille sur une copie temporaire, sans toucher à `data/` ni envoyer d'e-mail.
 
 ------------------------------------------------------------------------
 
@@ -246,11 +265,8 @@ donateurs.
     lien secret utilisable comme secours ou pour recréer un raccourci iPhone.
 -   **Protection des actions admin :** les écritures admin sont protégées
     côté serveur par contrôle d'accès et token CSRF.
--   **Annulation par cookie signé :** juste après une réservation, le
-    même appareil peut l'annuler pendant **1 heure**.
--   **Annulation par email :** si le donateur a renseigné son email, il
-    peut annuler plus tard depuis la vue publique en ressaisissant cet
-    email.
+-   **Annulation :** depuis « Mes cadeaux », sur l'appareil qui a réservé ou sur un
+    appareil rattaché par lien.
 -   **Validation des entrées :** les champs sensibles côté profil (couleur,
     emoji, etc.) sont filtrés côté serveur.
 

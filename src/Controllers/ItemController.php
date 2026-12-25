@@ -4,8 +4,11 @@ namespace App\Controllers;
 use App\Utils\AdminAuth;
 use App\Utils\Database;
 use App\Utils\CurrencyUtils;
+use App\Utils\LoginThrottle;
+use App\Utils\Mailer;
 use App\Utils\Security;
 use App\Utils\UrlUtils;
+use App\Utils\WithdrawnGifts;
 use PDO;
 
 class ItemController {
@@ -159,14 +162,14 @@ class ItemController {
 
     /**
      * Condition SQL « ce cadeau appartient a ce donateur » : reserve depuis ce navigateur,
-     * ou avec un email deja utilise depuis ce navigateur (reservations faites sur un autre appareil).
+     * ou avec un email verifie depuis ce navigateur (lien recu par email). Un email seulement
+     * saisi en reservant ne donne acces a rien : il peut etre celui de quelqu'un d'autre.
      */
-    private const MY_GIFTS_WHERE = "i.is_taken = 1 AND (
+    private const DONOR_WHERE = "(
             i.donor_token = :token
-            OR (i.donor_email IS NOT NULL AND LOWER(i.donor_email) IN (
-                SELECT LOWER(donor_email) FROM items WHERE donor_token = :token AND donor_email IS NOT NULL
-            ))
+            OR LOWER(i.donor_email) IN (SELECT email FROM donor_emails WHERE donor_token = :token)
         )";
+    private const MY_GIFTS_WHERE = "i.is_taken = 1 AND " . self::DONOR_WHERE;
 
     /** Cadeau encore « a offrir » : pas marque offert, et liste pas cloturee par la personne gatee. */
     private const ACTIVE_GIFT_WHERE = "i.given_at IS NULL AND l.archived_at IS NULL";
@@ -197,12 +200,31 @@ class ItemController {
         return $stmt->fetchAll();
     }
 
+    /** Cadeaux reserves par ce donateur, puis retires par la personne gatee. */
+    public function withdrawnGifts(?string $token): array {
+        if (!Security::isValidDonorToken($token)) return [];
+        $db = \App\Utils\Database::getConnection();
+        $stmt = $db->prepare("SELECT i.* FROM withdrawn_gifts i WHERE " . self::DONOR_WHERE . " ORDER BY i.id DESC");
+        $stmt->execute(['token' => $token]);
+        return $stmt->fetchAll();
+    }
+
+    /** « J'ai compris » : le donateur retire l'avertissement de sa page. */
+    public function dismissWithdrawn() {
+        $input = json_decode(file_get_contents('php://input'), true);
+        $db = \App\Utils\Database::getConnection();
+        $stmt = $db->prepare("DELETE FROM withdrawn_gifts WHERE id IN (
+            SELECT i.id FROM withdrawn_gifts i WHERE i.id = :id AND " . self::DONOR_WHERE . ")");
+        $stmt->execute(['id' => (int)($input['id'] ?? 0), 'token' => Security::getDonorToken() ?? '']);
+        return json_encode(['success' => true]);
+    }
+
     /** Le lien personnel ouvert sur un autre appareil : on rattache ce navigateur au meme donateur. */
     public function adoptDonorToken(?string $token): bool {
         if (!Security::isValidDonorToken($token)) return false;
         $db = \App\Utils\Database::getConnection();
-        $stmt = $db->prepare("SELECT 1 FROM items WHERE donor_token = ? AND is_taken = 1 LIMIT 1");
-        $stmt->execute([$token]);
+        $stmt = $db->prepare("SELECT 1 FROM items i WHERE " . self::MY_GIFTS_WHERE . " LIMIT 1");
+        $stmt->execute(['token' => $token]);
         if (!$stmt->fetchColumn()) return false;
         $this->switchDonorToken($token);
         return true;
@@ -216,15 +238,16 @@ class ItemController {
         $current = Security::getDonorToken();
         if ($current !== null && $current !== $token) {
             $db = \App\Utils\Database::getConnection();
-            $stmt = $db->prepare("UPDATE items SET donor_token = ? WHERE donor_token = ?");
-            $stmt->execute([$token, $current]);
+            foreach (['items', 'withdrawn_gifts'] as $table) {
+                $db->prepare("UPDATE $table SET donor_token = ? WHERE donor_token = ?")->execute([$token, $current]);
+            }
         }
         Security::setDonorCookie($token);
     }
 
     /**
-     * « J'ai change de telephone » : retrouve les cadeaux reserves avec cet email
-     * et les rattache a ce navigateur. Limite d'essais contre la devinette d'emails.
+     * « J'ai change de telephone » : envoie un lien a cet email s'il a servi a reserver.
+     * La reponse est la meme dans tous les cas, pour ne pas dire qui a reserve quelque chose.
      */
     public function findGiftsByEmail() {
         $input = json_decode(file_get_contents('php://input'), true);
@@ -233,31 +256,44 @@ class ItemController {
             return json_encode(['error' => 'Indique l\'email utilisé au moment de réserver.']);
         }
 
-        if (\App\Utils\LoginThrottle::secondsLocked(0, 'gifts') > 0) {
+        // Chaque demande compte : ni devinette d'emails, ni boite de reception inondee.
+        if (LoginThrottle::secondsLocked(0, 'gifts') > 0) {
             return json_encode(['error' => 'Trop d\'essais. Réessaie dans quelques minutes.']);
         }
+        LoginThrottle::registerFailure(0, 'gifts');
 
+        $email = strtolower($email);
         $db = \App\Utils\Database::getConnection();
-        $stmt = $db->prepare("SELECT id, donor_token FROM items WHERE is_taken = 1 AND LOWER(donor_email) = LOWER(?) ORDER BY id DESC");
-        $stmt->execute([$email]);
-        $rows = $stmt->fetchAll();
-        if (!$rows) {
-            \App\Utils\LoginThrottle::registerFailure(0, 'gifts');
-            return json_encode(['error' => 'Aucun cadeau réservé avec cet email.']);
+        $stmt = $db->prepare("SELECT 1 FROM items WHERE is_taken = 1 AND LOWER(donor_email) = :email
+            UNION SELECT 1 FROM withdrawn_gifts WHERE LOWER(donor_email) = :email LIMIT 1");
+        $stmt->execute(['email' => $email]);
+        if ($stmt->fetchColumn()) {
+            $link = bin2hex(random_bytes(16));
+            $db->prepare("DELETE FROM gift_links WHERE expires_at < ?")->execute([time()]);
+            $db->prepare("INSERT INTO gift_links (token_hash, email, expires_at) VALUES (?, ?, ?)")
+                ->execute([hash('sha256', $link), $email, time() + 24 * 3600]);
+            Mailer::send($email, 'Tes cadeaux sur Wishi',
+                "Bonjour,\n\nVoici le lien pour retrouver les cadeaux que tu as réservés sur Wishi :\n"
+                . Mailer::siteUrl() . '/mes-cadeaux?m=' . $link
+                . "\n\nOuvre-le sur le téléphone ou l'ordinateur où tu veux les voir. Il fonctionne pendant 24 heures."
+                . "\nGarde-le pour toi : il permet aussi d'annuler tes réservations.\n\n"
+                . "Tu n'as rien demandé ? Ignore ce message.\n");
         }
 
-        // On reprend l'identifiant d'un appareil deja utilise (les deux appareils voient alors la meme page),
-        // sinon (anciennes reservations) on en cree un et on y rattache les cadeaux.
-        $existing = array_values(array_filter(array_column($rows, 'donor_token'), [Security::class, 'isValidDonorToken']));
-        if ($existing) {
-            $this->switchDonorToken($existing[0]);
-        } else {
-            $token = Security::ensureDonorToken();
-            $stmt = $db->prepare("UPDATE items SET donor_token = ? WHERE is_taken = 1 AND donor_token IS NULL AND LOWER(donor_email) = LOWER(?)");
-            $stmt->execute([$token, $email]);
-        }
+        return json_encode(['success' => true]);
+    }
 
-        return json_encode(['success' => true, 'count' => count($rows)]);
+    /** Lien recu par email : ce navigateur a prouve que l'email est bien le sien. */
+    public function openEmailLink($link): bool {
+        if (!is_string($link)) return false;
+        $db = \App\Utils\Database::getConnection();
+        $stmt = $db->prepare("SELECT email FROM gift_links WHERE token_hash = ? AND expires_at > ?");
+        $stmt->execute([hash('sha256', $link), time()]);
+        $email = $stmt->fetchColumn();
+        if ($email === false) return false;
+        $db->prepare("INSERT OR IGNORE INTO donor_emails (donor_token, email) VALUES (?, ?)")
+            ->execute([Security::ensureDonorToken(), $email]);
+        return true;
     }
 
     public function cancelReservation() {
@@ -271,7 +307,7 @@ class ItemController {
         try {
             $db = \App\Utils\Database::getConnection();
 
-            // Seul le donateur (meme navigateur, ou navigateur rattache par lien/email) peut annuler.
+            // Seul le donateur (meme navigateur, ou navigateur rattache par un lien) peut annuler.
             $stmt = $db->prepare("SELECT (" . self::ACTIVE_GIFT_WHERE . ") AS active FROM items i JOIN lists l ON i.list_id = l.id WHERE i.id = :id AND " . self::MY_GIFTS_WHERE);
             $stmt->execute(['id' => $itemId, 'token' => Security::getDonorToken() ?? '']);
             $active = $stmt->fetchColumn();
@@ -474,8 +510,11 @@ class ItemController {
 
         try {
             $db = \App\Utils\Database::getConnection();
+            $db->beginTransaction();
+            WithdrawnGifts::record('i.id', (int)$id, WithdrawnGifts::DELETED);
             $stmt = $db->prepare("DELETE FROM items WHERE id = ?");
             $stmt->execute([$id]);
+            $db->commit();
             return json_encode(['success' => true]);
         } catch (\PDOException $e) {
             return json_encode(['error' => $e->getMessage()]);

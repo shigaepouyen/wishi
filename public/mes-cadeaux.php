@@ -17,9 +17,18 @@ if (isset($_GET['k'])) {
     }
     $linkInvalid = true;
 }
+// Lien recu par email apres « Retrouver »
+if (isset($_GET['m'])) {
+    if ($controller->openEmailLink($_GET['m'])) {
+        header('Location: /mes-cadeaux', true, 302);
+        exit;
+    }
+    $linkInvalid = true;
+}
 
 $token = Security::getDonorToken();
 $gifts = $controller->myGifts($token);
+$withdrawn = $controller->withdrawnGifts($token);
 
 // Regroupement par personne gâtée : d'un côté les cadeaux encore à offrir, de l'autre l'archive
 // (marqués offerts par le donateur, ou liste clôturée par la personne gâtée).
@@ -68,6 +77,7 @@ include __DIR__ . '/../views/components/share_link_script.php';
             email: "",
             emailMessage: "",
             searching: false,
+            linkSent: false,
             async findByEmail() {
                 this.emailMessage = "";
                 if (!this.email.trim()) { this.emailMessage = "Indique l'email utilisé au moment de réserver."; return; }
@@ -79,7 +89,7 @@ include __DIR__ . '/../views/components/share_link_script.php';
                         body: JSON.stringify({ email: this.email })
                     });
                     const result = await response.json();
-                    if (result.success) window.location.reload();
+                    if (result.success) this.linkSent = true;
                     else this.emailMessage = result.error || "Une erreur est survenue.";
                 } catch (e) {
                     this.emailMessage = "Impossible de joindre Wishi. Vérifie ta connexion.";
@@ -97,6 +107,14 @@ include __DIR__ . '/../views/components/share_link_script.php';
                 const result = await response.json();
                 if (result.success) window.location.reload();
                 else alert(result.error || "Une erreur est survenue");
+            },
+            async dismissWithdrawn(id) {
+                await fetch("/api/dismiss_withdrawn.php", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({ id: id })
+                });
+                window.location.reload();
             },
             async cancelGift(id, title) {
                 if (!confirm("Annuler la réservation de « " + title + " » ?\n\nLe cadeau redeviendra disponible pour le reste de la famille.")) return;
